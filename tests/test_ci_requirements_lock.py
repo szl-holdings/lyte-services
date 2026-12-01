@@ -184,3 +184,55 @@ def test_negative_control_drift_and_unhashed_entries_fail() -> None:
     with pytest.raises(ValueError, match="not an exact pin"):
         top_level_pins("fastapi>=0.162\n")
     assert top_level_pins("-r requirements.txt\nPyJWT[crypto]==2.15.1\n") == {"pyjwt": "2.15.1"}
+
+
+@pytest.mark.parametrize("path", [RUNTIME_LOCK, TEST_LOCK, GRANITE_ADAPTER_LOCK])
+def test_packaging_pin_is_shared_and_rejects_stale_or_unhashed_lock(path: str) -> None:
+    pin = top_level_pins(_read("requirements-test.txt"))["packaging"]
+    entry = locked_entries(_read(path))["packaging"]
+    assert entry[0] == pin and entry[1] == "" and entry[2] > 0
+    stale = locked_entries("packaging==0.0.0 " + chr(92) + "\n    --hash=sha256:" + "a" * 64 + "\n")
+    assert drift({"packaging": pin}, stale)
+    with pytest.raises(ValueError, match="without hashes"):
+        locked_entries(f"packaging=={pin}\n")
+
+
+def _httpx_binding(text: str) -> tuple[str, frozenset[str]]:
+    version, marker, count = locked_entries(text)["httpx"]
+    assert not marker, "httpx must be available across the supported matrix"
+    lines = iter(text.splitlines())
+    next(line for line in lines if line.startswith("httpx=="))
+    hashes = set()
+    for line in lines:
+        if not _HASH.fullmatch(line):
+            break
+        hashes.add(re.search(r"sha256:([0-9a-f]{64})", line).group(1))
+    assert len(hashes) == count, "duplicate or missing httpx hashes"
+    return version, frozenset(hashes)
+
+
+def _assert_httpx_binding(pin: str, locks: list[str]) -> None:
+    bindings = [_httpx_binding(text) for text in locks]
+    assert all(version == pin for version, _ in bindings), "httpx pin drift"
+    assert all(binding == bindings[0] for binding in bindings), "httpx hash drift"
+
+
+def test_httpx_binding_agrees_in_all_three_closures() -> None:
+    _assert_httpx_binding(
+        top_level_pins(_read("requirements.txt"))["httpx"],
+        [_read(path) for path in (RUNTIME_LOCK, TEST_LOCK, GRANITE_ADAPTER_LOCK)],
+    )
+
+
+def test_httpx_binding_negative_controls() -> None:
+    def fixture(version: str, digest: str) -> str:
+        return f"httpx=={version} \\\n    --hash=sha256:{digest * 64}\n"
+
+    valid = fixture("0.29.0", "a")
+    _assert_httpx_binding("0.29.0", [valid, valid, valid])
+    with pytest.raises(AssertionError, match="pin drift"):
+        _assert_httpx_binding("0.29.0", [valid, fixture("0.28.1", "a"), valid])
+    with pytest.raises(AssertionError, match="hash drift"):
+        _assert_httpx_binding("0.29.0", [valid, valid, fixture("0.29.0", "b")])
+    with pytest.raises(ValueError, match="without hashes"):
+        _assert_httpx_binding("0.29.0", [valid, "httpx==0.29.0\n", valid])
