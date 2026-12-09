@@ -1,0 +1,76 @@
+{
+  "schema": "szl.wiring.v1",
+  "repository": "szl-holdings/lyte-services",
+  "classification": "PARTIAL",
+  "target": "WIRED",
+  "layers": {
+    "python_backend": {
+      "present": true,
+      "existing": [
+        "service package",
+        "Docker runtime"
+      ]
+    },
+    "frontend_adapter": {
+      "present": true,
+      "existing": [
+        "Hugging Face Space UI"
+      ],
+      "requirements": [
+        "typed API client",
+        "health/version display",
+        "no client secrets"
+      ]
+    },
+    "evidence_boundary": {
+      "present": true,
+      "existing": [
+        "observability/evidence surfaces"
+      ]
+    },
+    "ci_operations": {
+      "present": true,
+      "existing": [
+        "Docker/Space runtime"
+      ]
+    }
+  },
+  "quartet": {
+    "python": true,
+    "frontend": true,
+    "lean": false,
+    "rust": false,
+    "coq": false,
+    "rationale": "Service and Space require Python plus a typed UI adapter; no native verifier is currently required."
+  },
+  "hf_alignment": {
+    "mapping_status": "EXPLICIT_MAPPING_REQUIRED",
+    "candidate_assets": [
+      "SZLHOLDINGS/lyte-services"
+    ],
+    "immutable_revision_required": true
+  },
+  "leader_study": [
+    {
+      "name": "OpenTelemetry",
+      "source": "https://opentelemetry.io/docs/",
+      "adoption": "Study trace-safe service and journey signals."
+    },
+    {
+      "name": "FastAPI",
+      "source": "https://fastapi.tiangolo.com/",
+      "adoption": "Study typed API and readiness boundaries."
+    },
+    {
+      "name": "Pydantic",
+      "source": "https://docs.pydantic.dev/",
+      "adoption": "Study explicit configuration and payload schemas."
+    }
+  ],
+  "acceptance": [
+    "validate JSON manifest",
+    "run Space/service health smoke",
+    "attach immutable GitHub/HF revision mapping"
+  ],
+  "rollback": "Delete manifest from branch."
+}
