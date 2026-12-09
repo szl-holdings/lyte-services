@@ -376,8 +376,8 @@ def make_otlp_span_exporter(
 
     try:
         from opentelemetry.sdk.trace.export import (  # noqa: PLC0415
-            SpanExportResult,
             SpanExporter,
+            SpanExportResult,
         )
     except Exception as exc:
         raise RuntimeError(
