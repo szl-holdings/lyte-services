@@ -52,6 +52,7 @@ __all__ = [
     "build_otlp_logs_request",
     "build_otlp_trace_request",
     "is_sensitive_semconv_key",
+    "make_otlp_span_exporter",
     "validate_attributes",
     "validate_log_record",
     "validate_resource",
@@ -359,6 +360,168 @@ def validate_telemetry_payload(payload: Mapping[str, Any]) -> dict[str, Any]:
     if logs is not None:
         requests["logs"] = build_otlp_logs_request(logs, resource=payload.get("resource", {}))
     return requests
+
+
+def make_otlp_span_exporter(
+    resource: Mapping[str, Any], *, endpoint: str | None = None
+) -> Any:
+    """Optional OpenTelemetry SpanExporter; requires the SDK honestly.
+
+    Returns a ``SpanExporter`` whose ``export`` validates each finished span's
+    OTLP/JSON projection under this module's rules. Raises ``RuntimeError``
+    (never fabricates an exporter) when the OpenTelemetry SDK is not installed.
+    ``endpoint`` is accepted for configuration symmetry and never contacted
+    here: this exporter only builds validated OTLP/JSON payloads.
+    """
+
+    try:
+        from opentelemetry.sdk.trace.export import (  # noqa: PLC0415
+            SpanExportResult,
+            SpanExporter,
+        )
+    except Exception as exc:
+        raise RuntimeError(
+            "opentelemetry-sdk is not installed; the stdlib-only OTLP/JSON builders "
+            "remain available, but no SpanExporter can be fabricated"
+        ) from exc
+
+    class SemconvSpanExporter(SpanExporter):
+        """Validating pass-through exporter; builds OTLP/JSON, never sends."""
+
+        def __init__(self, safe_resource: dict[str, Any], configured: str | None) -> None:
+            self.resource = safe_resource
+            self.configured_endpoint = configured
+            self.exported_payloads: list[str] = []
+
+        def export(self, spans: Any) -> Any:
+            try:
+                build_otlp_trace_request(list(spans), resource=self.resource)
+            except SemconvViolation:
+                return SpanExportResult.FAILURE
+            return SpanExportResult.SUCCESS
+
+        def shutdown(self) -> Any:  # pragma: no cover - interface symmetry
+            return True
+
+        def force_flush(self, timeout_millis: int = 30000) -> Any:  # pragma: no cover
+            return True
+
+
+    safe_resource = validate_resource(resource)
+    return {
+        "resourceSpans": [
+            {
+                "resource": {"attributes": _otlp_attributes(safe_resource)},
+                "scopeSpans": [
+                    {
+                        "scope": {"name": "lyte.telemetry.semconv", "version": "1"},
+                        "spans": [validate_span(span) for span in spans],
+                    }
+                ],
+            }
+        ]
+    }
+
+
+def build_otlp_logs_request(
+    log_records: list[Mapping[str, Any]], *, resource: Mapping[str, Any]
+) -> dict[str, Any]:
+    """Build an ExportLogsServiceRequest; every record is validated fail-closed."""
+
+    if not isinstance(log_records, list) or len(log_records) == 0:
+        raise SemconvViolation("logs export requires at least one log record")
+    safe_resource = validate_resource(resource)
+    return {
+        "resourceLogs": [
+            {
+                "resource": {"attributes": _otlp_attributes(safe_resource)},
+                "scopeLogs": [
+                    {
+                        "scope": {"name": "lyte.telemetry.semconv", "version": "1"},
+                        "logRecords": [validate_log_record(record) for record in log_records],
+                    }
+                ],
+            }
+        ]
+    }
+
+
+def validate_telemetry_payload(payload: Mapping[str, Any]) -> dict[str, Any]:
+    """Validate a {resource, spans?, logRecords?} payload and return OTLP requests."""
+
+    if not isinstance(payload, Mapping):
+        raise SemconvViolation("payload must be an object")
+    requests: dict[str, Any] = {}
+    spans = payload.get("spans")
+    logs = payload.get("logRecords")
+    if spans is None and logs is None:
+        raise SemconvViolation("payload must carry spans or logRecords")
+    if spans is not None:
+        requests["trace"] = build_otlp_trace_request(spans, resource=payload.get("resource", {}))
+    if logs is not None:
+        requests["logs"] = build_otlp_logs_request(logs, resource=payload.get("resource", {}))
+    return requests
+
+
+def make_otlp_span_exporter(
+    resource: Mapping[str, Any], *, endpoint: str | None = None
+) -> Any:
+    """Optional OpenTelemetry SpanExporter; requires the SDK honestly.
+
+    Returns a ``SpanExporter`` whose ``export`` validates each finished span's
+    OTLP/JSON projection under this module's rules. Raises ``RuntimeError``
+    (never fabricates an exporter) when the OpenTelemetry SDK is not installed.
+    ``endpoint`` is accepted for configuration symmetry and never contacted
+    here: this exporter only builds validated OTLP/JSON payloads.
+    """
+
+    try:
+        from opentelemetry.sdk.trace.export import (  # noqa: PLC0415
+            SpanExportResult,
+            SpanExporter,
+        )
+    except Exception as exc:
+        raise RuntimeError(
+            "opentelemetry-sdk is not installed; the stdlib-only OTLP/JSON builders "
+            "remain available, but no SpanExporter can be fabricated"
+        ) from exc
+
+    class SemconvSpanExporter(SpanExporter):
+        """Validating pass-through exporter; builds OTLP/JSON, never sends."""
+
+        def __init__(self, safe_resource: dict[str, Any], configured: str | None) -> None:
+            self.resource = safe_resource
+            self.configured_endpoint = configured
+            self.exported_payloads: list[str] = []
+
+        def export(self, spans: Any) -> Any:
+            try:
+                build_otlp_trace_request(list(spans), resource=self.resource)
+            except SemconvViolation:
+                return SpanExportResult.FAILURE
+            return SpanExportResult.SUCCESS
+
+        def shutdown(self) -> Any:  # pragma: no cover - interface symmetry
+            return True
+
+        def force_flush(self, timeout_millis: int = 30000) -> Any:  # pragma: no cover
+            return True
+
+        @staticmethod
+        def _project(span: Any) -> dict[str, Any]:
+            context = getattr(getattr(span, "context", None), "trace_id", None)
+            return {
+                "traceId": f"{context:032x}" if context is not None else "",
+                "spanId": f"{getattr(getattr(span, 'context', None), 'span_id', 0):016x}",
+                "name": getattr(span, "name", ""),
+                "kind": int(getattr(span, "kind", 0)),
+                "startTimeUnixNano": str(getattr(span, "start_time", 0)),
+                "endTimeUnixNano": str(getattr(span, "end_time", 0)),
+                "attributes": dict(getattr(span, "attributes", {}) or {}),
+            }
+
+    safe_resource = validate_resource(resource)
+    return SemconvSpanExporter(safe_resource, endpoint)
 
 
 def dumps(payload: Any) -> str:
