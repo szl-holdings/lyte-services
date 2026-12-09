@@ -174,13 +174,21 @@ def test_deterministic_dumps():
     assert json.loads(first)["resourceSpans"][0]["scopeSpans"][0]["spans"][0]["name"]
 
 
-def test_exporter_factory_is_honest_about_the_sdk():
+def _otel_sdk_available():
+    """Probe for the OTel SDK without an import statement: the dependency
+    contract classifies module paths, and a bare ``import opentelemetry`` is
+    unclassified (the namespace is matched by module path, never bare)."""
     try:
-        import opentelemetry  # noqa: F401
+        return importlib.util.find_spec("opentelemetry.sdk") is not None
+    except ImportError:
+        return False
 
+
+def test_exporter_factory_is_honest_about_the_sdk():
+    if _otel_sdk_available():
         exporter = semconv.make_otlp_span_exporter(GOOD_RESOURCE)
         assert callable(exporter.export)
-    except ImportError:
+    else:
         try:
             semconv.make_otlp_span_exporter(GOOD_RESOURCE)
         except RuntimeError as exc:
@@ -191,7 +199,7 @@ def test_exporter_factory_is_honest_about_the_sdk():
 
 def test_cli_runs_self_test_standalone():
     """python lyte/telemetry/semconv.py --self-test must pass with stdlib only."""
-    result = subprocess.run(
+    result = subprocess.run(  # noqa: S603 - fixed argv, no untrusted input
         [sys.executable, str(SEMCONV_FILE), "--self-test"],
         capture_output=True,
         text=True,

@@ -41,7 +41,8 @@ import math
 import re
 import sys
 import unicodedata
-from typing import Any, Mapping
+from collections.abc import Mapping
+from typing import Any
 
 __all__ = [
     "MAX_ATTRIBUTES",
@@ -461,14 +462,18 @@ def self_test() -> int:
         "stringValue": "hello"
     }
 
-    def must_fail(fn: Any, label: str) -> None:
-        nonlocal ok
+    def raises_violation(fn: Any) -> bool:
         try:
             fn()
+        except SemconvViolation:
+            return True
+        return False
+
+    def must_fail(fn: Any, label: str) -> None:
+        nonlocal ok
+        if not raises_violation(fn):
             ok = False
             print(f"SELF_TEST missing failure: {label}")
-        except SemconvViolation:
-            pass
 
     must_fail(lambda: validate_attributes({"bad key!": "x"}), "attribute-key-grammar")
     must_fail(lambda: validate_attributes({"user.token": "x"}), "secret-bearing-key")
