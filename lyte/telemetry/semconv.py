@@ -379,7 +379,7 @@ def make_otlp_span_exporter(
             SpanExportResult,
             SpanExporter,
         )
-    except Exception as exc:  # noqa: BLE001 - absence must stay honest and loud
+    except Exception as exc:
         raise RuntimeError(
             "opentelemetry-sdk is not installed; the stdlib-only OTLP/JSON builders "
             "remain available, but no SpanExporter can be fabricated"

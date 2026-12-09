@@ -199,7 +199,7 @@ def test_exporter_factory_is_honest_about_the_sdk():
 
 def test_cli_runs_self_test_standalone():
     """python lyte/telemetry/semconv.py --self-test must pass with stdlib only."""
-    result = subprocess.run(  # noqa: S603 - fixed argv, no untrusted input
+    result = subprocess.run(  # noqa: S603
         [sys.executable, str(SEMCONV_FILE), "--self-test"],
         capture_output=True,
         text=True,
