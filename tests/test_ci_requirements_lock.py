@@ -236,3 +236,16 @@ def test_httpx_binding_negative_controls() -> None:
         _assert_httpx_binding("0.29.0", [valid, valid, fixture("0.29.0", "b")])
     with pytest.raises(ValueError, match="without hashes"):
         _assert_httpx_binding("0.29.0", [valid, "httpx==0.29.0\n", valid])
+
+
+@pytest.mark.parametrize("path", [RUNTIME_LOCK, TEST_LOCK, GRANITE_ADAPTER_LOCK])
+def test_fastapi_pin_rejects_stale_and_unhashed_closures(path: str) -> None:
+    pin = top_level_pins(_read("requirements.txt"))["fastapi"]
+    lock = locked_entries(_read(path))
+    assert lock["fastapi"][0] == pin and lock["fastapi"][2] > 0
+    old = locked_entries("fastapi==0.165.0 " + chr(92) + "\n    --hash=sha256:" + "a" * 64 + "\n")
+    assert drift({"fastapi": "0.165.1"}, old)
+    good = locked_entries("fastapi==0.165.1 " + chr(92) + "\n    --hash=sha256:" + "b" * 64 + "\n")
+    assert drift({"fastapi": "0.165.1"}, good) == []
+    with pytest.raises(ValueError, match="without hashes"):
+        locked_entries("fastapi==0.165.1\n")
