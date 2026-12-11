@@ -236,3 +236,84 @@ def test_httpx_binding_negative_controls() -> None:
         _assert_httpx_binding("0.29.0", [valid, valid, fixture("0.29.0", "b")])
     with pytest.raises(ValueError, match="without hashes"):
         _assert_httpx_binding("0.29.0", [valid, "httpx==0.29.0\n", valid])
+
+
+@pytest.mark.parametrize("path", [RUNTIME_LOCK, TEST_LOCK, GRANITE_ADAPTER_LOCK])
+def test_fastapi_pin_rejects_stale_and_unhashed_closures(path: str) -> None:
+    pin = top_level_pins(_read("requirements.txt"))["fastapi"]
+    lock = locked_entries(_read(path))
+    assert lock["fastapi"][0] == pin and lock["fastapi"][2] > 0
+    old = locked_entries("fastapi==0.165.0 " + chr(92) + "\n    --hash=sha256:" + "a" * 64 + "\n")
+    assert drift({"fastapi": "0.165.1"}, old)
+    good = locked_entries("fastapi==0.165.1 " + chr(92) + "\n    --hash=sha256:" + "b" * 64 + "\n")
+    assert drift({"fastapi": "0.165.1"}, good) == []
+    with pytest.raises(ValueError, match="without hashes"):
+        locked_entries("fastapi==0.165.1\n")
+def _telemetry_binding(text: str, pins: dict[str, str]) -> dict[str, tuple[str, frozenset[str]]]:
+    stable = pins["opentelemetry-api"]
+    beta = pins["opentelemetry-instrumentation-fastapi"]
+    assert pins["opentelemetry-sdk"] == stable, "telemetry API/SDK pin drift"
+    expected = {
+        "opentelemetry-api": stable,
+        "opentelemetry-sdk": stable,
+        "opentelemetry-instrumentation": beta,
+        "opentelemetry-instrumentation-asgi": beta,
+        "opentelemetry-instrumentation-fastapi": beta,
+        "opentelemetry-semantic-conventions": beta,
+        "opentelemetry-util-http": beta,
+    }
+    entries = locked_entries(text)
+    assert not drift(expected, entries), "telemetry release family drift"
+    bindings = {}
+    for name, version in expected.items():
+        _, marker, count = entries[name]
+        assert not marker, f"{name} must be available across the supported matrix"
+        lines = iter(text.splitlines())
+        next(line for line in lines if line.startswith(f"{name}=="))
+        hashes = set()
+        for line in lines:
+            if not _HASH.fullmatch(line):
+                break
+            hashes.add(re.search(r"sha256:([0-9a-f]{64})", line).group(1))
+        assert len(hashes) == count, f"{name} duplicate or missing hashes"
+        bindings[name] = (version, frozenset(hashes))
+    return bindings
+
+
+def _assert_telemetry_closure(pins: dict[str, str], locks: list[str]) -> None:
+    bindings = [_telemetry_binding(text, pins) for text in locks]
+    assert all(binding == bindings[0] for binding in bindings), "telemetry hash drift"
+
+
+def test_telemetry_release_family_is_bound_across_all_closures() -> None:
+    _assert_telemetry_closure(
+        top_level_pins(_read("requirements.txt")),
+        [_read(path) for path in (RUNTIME_LOCK, TEST_LOCK, GRANITE_ADAPTER_LOCK)],
+    )
+
+
+def test_telemetry_release_family_negative_controls() -> None:
+    pins = {
+        "opentelemetry-api": "1.2.3",
+        "opentelemetry-sdk": "1.2.3",
+        "opentelemetry-instrumentation-fastapi": "0.4b3",
+    }
+    names = ["api", "sdk", "instrumentation", "instrumentation-asgi",
+             "instrumentation-fastapi", "semantic-conventions", "util-http"]
+    valid = "".join(
+        f"opentelemetry-{name}=={('1.2.3' if name in ('api', 'sdk') else '0.4b3')} "
+        + chr(92) + "\n    --hash=sha256:" + "a" * 64 + "\n"
+        for name in names
+    )
+    _assert_telemetry_closure(pins, [valid, valid, valid])
+    with pytest.raises(AssertionError, match="release family drift"):
+        _assert_telemetry_closure(
+            pins,
+            [valid, valid.replace("semantic-conventions==0.4b3", "semantic-conventions==0.4b2")],
+        )
+    with pytest.raises(AssertionError, match="hash drift"):
+        _assert_telemetry_closure(pins, [valid, valid.replace("a" * 64, "b" * 64)])
+    with pytest.raises(ValueError, match="without hashes"):
+        _assert_telemetry_closure(
+            pins, [valid, valid.replace("    --hash=sha256:" + "a" * 64 + "\n", "", 1)]
+        )
