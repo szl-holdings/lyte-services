@@ -1,33 +1,48 @@
+name: gitleaks
 
-name: Secret Scan (Gitleaks)
+# Secret scanning via gitleaks OSS binary (no license required).
+# gitleaks-action v2/v3 requires a paid org license; we run the OSS binary directly.
+# Allow-list in .gitleaks.toml (cosign.pub PEM blocks). ADDITIVE.
+# Doctrine v11 LOCKED 749/14/163 locked_at c7c0ba17
+
 on:
+  pull_request: null
   push:
-    branches: [main]
-  pull_request:
-    branches: [main]
-  workflow_dispatch:
+    branches:
+    - main
+    - master
+  schedule:
+  - cron: 7 1 * * *
+  workflow_dispatch: null
+  merge_group:
+    types:
+    - checks_requested
 permissions:
   contents: read
+
 jobs:
-  secret-scan:
-    name: Secret Scan (Gitleaks)
+  gitleaks:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
-    permissions:
-      contents: read
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-      - name: Run Gitleaks (pinned image)
+
+      - name: Install gitleaks OSS binary
         run: |
-          docker pull ghcr.io/gitleaks/gitleaks:v8.21.2
-          docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:v8.21.2 detect --source /repo --config /repo/.gitleaks.toml --redact --exit-code 1 --report-format json --report-path /repo/gitleaks-report.json
-      - name: Upload Gitleaks report
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: gitleaks-report
-          path: gitleaks-report.json
-          if-no-files-found: ignore
+          curl -sSfL https://github.com/gitleaks/gitleaks/releases/download/v8.21.2/gitleaks_8.21.2_linux_x64.tar.gz \
+            | tar -xz -C /usr/local/bin gitleaks
+          gitleaks version
+
+      - name: Gitleaks scan (OSS binary, no license required)
+        run: |
+          gitleaks detect \
+            --config .gitleaks.toml \
+            --source . \
+            --log-opts "--all" \
+            --redact \
+            --exit-code 1 \
+            --report-format sarif \
+            --report-path gitleaks-report.sarif \
+            --no-banner \
+            || exit 1
