@@ -41,6 +41,10 @@ Explore service, delivery, cost and risk signals through an auditable evidence a
 
 [Explore in Command Lab](https://huggingface.co/spaces/SZLHOLDINGS/szl-command-lab) · [Build](https://github.com/szl-holdings/lyte-services) · [Evidence](https://github.com/szl-holdings/lyte-services/blob/a456ac76d6fb2162981669cfe297b16bfcd9322d/README.md)
 
+## Scope and data boundary
+
+Clinical scope is UNKNOWN. The excerpt does not state that the repository is non-clinical, that it accepts no PHI, or that it accepts no patient data. The public enterprise scenario is SAMPLE / MODELED, and real-data mode must not silently substitute sample data.
+
 ## Before you use it
 
 - The public enterprise scenario is SAMPLE / MODELED; real-data mode must not silently substitute it.
@@ -194,3 +198,14 @@ See [`docs/enterprise/ARCHITECTURE.md`](docs/enterprise/ARCHITECTURE.md),
 </details>
 
 Estate on Hugging Face: models, datasets and Spaces are published under the [SZLHOLDINGS](https://huggingface.co/SZLHOLDINGS) org.
+
+
+
+## What this is NOT
+
+- The public enterprise scenario is not a real-data result; it is SAMPLE / MODELED.
+- Results are not ready for operational use until source coverage, readiness, and each result's truth label have been verified.
+- Results are not available when required inputs are absent; they are `UNAVAILABLE`.
+- Outside the container image, `/api/live` and `/build-receipt.json` answer HTTP 503 by design. No build receipt exists until the image build generates one, and `/readyz` reports `MISSING_OPTIONAL_LOCAL`.
+- OpenTelemetry input is limited to a bounded JSON subset, and the GitHub Actions connector is read-only and repository-allowlisted.
+- Six PostgreSQL contract tests skip unless `LYTE_TEST_POSTGRES_URL` is set, and seven Granite adapter tests skip unless pandas is installed.
