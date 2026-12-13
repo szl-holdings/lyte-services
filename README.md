@@ -41,6 +41,10 @@ Explore service, delivery, cost and risk signals through an auditable evidence a
 
 [Explore in Command Lab](https://huggingface.co/spaces/SZLHOLDINGS/szl-command-lab) · [Build](https://github.com/szl-holdings/lyte-services) · [Evidence](https://github.com/szl-holdings/lyte-services/blob/a456ac76d6fb2162981669cfe297b16bfcd9322d/README.md)
 
+## Scope and data boundary
+
+The public enterprise scenario is SAMPLE / MODELED, and real-data mode never silently substitutes sample data. Operational use requires verification of source coverage, readiness, and each result's truth label. Whether the repository is non-clinical is UNKNOWN; patient-data and PHI handling are unstated.
+
 ## Before you use it
 
 - The public enterprise scenario is SAMPLE / MODELED; real-data mode must not silently substitute it.
@@ -194,3 +198,13 @@ See [`docs/enterprise/ARCHITECTURE.md`](docs/enterprise/ARCHITECTURE.md),
 </details>
 
 Estate on Hugging Face: models, datasets and Spaces are published under the [SZLHOLDINGS](https://huggingface.co/SZLHOLDINGS) org.
+
+
+
+## What this is NOT
+
+- The public enterprise scenario is not real data; it is SAMPLE / MODELED.
+- The repository is not for operational use without verification of source coverage, readiness, and result truth labels.
+- Results are not supplied when required inputs are absent; they are `UNAVAILABLE`.
+- Outside the container image, `/api/live` and `/build-receipt.json` answer HTTP 503 by design; no build receipt exists until the image build generates one.
+- The GitHub Actions connector is not writable or open to arbitrary repositories; it is read-only and repository-allowlisted.
