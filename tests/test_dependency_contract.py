@@ -10,7 +10,8 @@ Areas follow where code runs. Runtime code (the wheel packages, the space/ and m
 directories that the image copies, and the lyte_runtime.py shim) may import only core
 requirements at module scope; an import inside a function, or one guarded by
 ``except ImportError``, may come from an opt-in extra. Tests may import core and test
-requirements unguarded, and an extra only behind a guard or pytest.importorskip. Tooling
+requirements unguarded, and an extra only behind a guard or pytest.importorskip.
+The scripts/ hygiene checks are tooling, and their self-tests are tests. Tooling
 (tools/, benchmarks/, a11oy_factory/, .github/scripts/) may import any declared group.
 opentelemetry is a namespace shared by several distributions, so its imports are matched by
 module path. Unclassified imports and files outside a known area fail closed. The negative
@@ -89,6 +90,10 @@ def area_of(path: str) -> str | None:
         return "runtime"
     if path.startswith("hf-spaces/"):
         return None
+    if path in {"scripts/python_version_contract.py", "scripts/repo_hygiene_check.py"}:
+        return "tooling"
+    if path in {"scripts/test_python_version_contract.py", "scripts/test_repo_hygiene_check.py"}:
+        return "test"
     top = path.split("/")[0]
     if top in RUNTIME:
         return "runtime"
@@ -196,6 +201,14 @@ def import_sites(sources: dict[str, str]) -> list[Site]:
                 skipped = _call_name(child) == "importorskip"
                 for module in _modules(child):
                     top = module.split(".")[0]
+                    # unittest discover -s scripts puts this sibling on the import path.
+                    if (
+                        path == "scripts/test_python_version_contract.py"
+                        and top == "python_version_contract"
+                        and "scripts/python_version_contract.py" in sources
+                    ):
+                        module = f"scripts.{module}"
+                        top = "scripts"
                     site = (top, module, path, child.lineno, inner_scope, inner_guarded or skipped)
                     sites.append(site)
                 visit(child, path, inner_scope, inner_guarded)
@@ -276,6 +289,22 @@ def test_hf_snapshot_python_area_is_scoped_to_lyte_runtime() -> None:
     assert area_of("hf-spaces/lyte/snapshot/files/lyte_runtime.py") == "runtime"
     assert area_of("hf-spaces/lyte/snapshot/delta.py") is None
     assert area_of("hf-spaces/unreviewed/snapshot/files/app.py") is None
+
+
+def test_hygiene_sibling_import_is_local_only_in_the_discovery_context() -> None:
+    test_path = "scripts/test_python_version_contract.py"
+    helper = "scripts/python_version_contract.py"
+    source = "from python_version_contract import verify\n"
+    assert area_of(test_path) == "test"
+    assert area_of(helper) == "tooling"
+    assert area_of("scripts/unreviewed.py") is None
+    assert import_sites({test_path: source, helper: ""})[0][:2] == (
+        "scripts",
+        "scripts.python_version_contract.verify",
+    )
+    assert import_sites({test_path: source})[0][0] == "python_version_contract"
+    assert import_sites({"lyte/x.py": source, helper: ""})[0][0] == "python_version_contract"
+    assert _problems(test_path, "import undeclared_dependency\n")
 
 
 def test_every_third_party_import_is_classified() -> None:
