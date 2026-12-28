@@ -121,6 +121,8 @@ population from the 92 historical presentation checks; neither result is a
 production release certificate. See `docs/enterprise/RECEIPT_INSPECTION.md`
 and the dated `integration-frontier-20261116T234251Z` execution record.
 
+This candidate also makes partial scoped API failures visible in the workspace coverage and session copy. Its Node truth-status regression passes locally; that does not qualify a deployment or establish source ingestion success.
+
 The table remains a source-byte binding, not a signature or full qualification. `tests/test_frontdoor_doc_digests.py` fails when a listed file's raw
 bytes stop matching its row, when a row is missing or duplicated, and when the
 historical values stop matching the files at the qualified revision. That
@@ -135,7 +137,7 @@ altered.
 | --- | --- |
 | `lyte/ui/index.html` | `228d04c0c0ce571f15e0ea16d199e6615b0681defccb449c1f4b44cbfb651486` |
 | `lyte/ui/styles.css` | `c151fb90baae5d95b20b5b34fe0f450b5ff2cfe204bec327f367192f9395fc98` |
-| `lyte/ui/app.js` | `f6709504461267ad9466e4f79cdcf8e1977399fd08bc2b0eea60e492d447b915` |
+| `lyte/ui/app.js` | `75e5df2e80ff164a178bd2060c9d95c814aad041fcd48cb95e8f9928a6df1bf3` |
 
 ## Publication
 
