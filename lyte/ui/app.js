@@ -1532,6 +1532,13 @@
       : "All scoped APIs accepted this workspace. The token remains in page memory until cleared or the page closes.";
   }
 
+  function scopeName(mode, failures, scoped) {
+    if (scoped) {
+      return mode === "REAL_ONLY" && !failures.size ? "Scoped workspace" : "Scoped access not fully verified";
+    }
+    return mode === "SAMPLE" ? "Public SAMPLE workspace" : "Current workspace";
+  }
+
   function renderModeStatus() {
     root.dataset.dataMode = workspace.mode;
     const sample = workspace.mode === "SAMPLE";
@@ -1542,7 +1549,7 @@
     text("#scope-mode", sample ? "Persisted deterministic SAMPLE" : real ? "REAL_ONLY; no sample fallback" : "Canonical data UNAVAILABLE");
     text("#sidebar-data-mode", workspace.mode);
     text("#workspace-data-mode", workspace.mode);
-    text("#scope-name", requestScope ? "Authenticated scoped workspace" : sample ? "Public SAMPLE workspace" : "Current workspace");
+    text("#scope-name", scopeName(workspace.mode, workspace.failures, Boolean(requestScope)));
     const graphShown = graphNodes.length;
     const graphLoaded = workspace.services.length + workspace.journeys.length + workspace.agents.length + workspace.outcomes.length;
     text("#workspace-coverage", coverageSummary(workspace.mode, workspace.failures, workspace.truncated, graphShown, graphLoaded));
