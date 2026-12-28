@@ -126,6 +126,14 @@ def test_span_id_and_time_rules():
         lambda: semconv.build_otlp_trace_request([bad_id], resource=GOOD_RESOURCE),
         "malformed trace id",
     )
+    for field, value in (("traceId", "0" * 32), ("spanId", "0" * 16)):
+        zero_id = dict(GOOD_SPAN, **{field: value})
+        _expect_violation(
+            lambda zero_id=zero_id: semconv.build_otlp_trace_request(
+                [zero_id], resource=GOOD_RESOURCE
+            ),
+            f"all-zero {field}",
+        )
     bad_kind = dict(GOOD_SPAN, kind=9)
     _expect_violation(
         lambda: semconv.build_otlp_trace_request([bad_kind], resource=GOOD_RESOURCE),
@@ -139,6 +147,17 @@ def test_span_id_and_time_rules():
     _expect_violation(
         lambda: semconv.build_otlp_trace_request([], resource=GOOD_RESOURCE), "empty batch"
     )
+
+
+def test_span_status_code_enum():
+    for code in (0, 1, 2):
+        span = semconv.validate_span(dict(GOOD_SPAN, status={"code": code}))
+        assert span["status"]["code"] == code
+    for code in (-1, 3, True):
+        _expect_violation(
+            lambda code=code: semconv.validate_span(dict(GOOD_SPAN, status={"code": code})),
+            f"invalid span status code {code!r}",
+        )
 
 
 def test_log_record_rules():

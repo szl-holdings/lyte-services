@@ -231,9 +231,13 @@ def validate_span(span: Mapping[str, Any]) -> dict[str, Any]:
     trace_id = span.get("traceId")
     if not isinstance(trace_id, str) or not _TRACE_ID.fullmatch(trace_id):
         raise SemconvViolation("span traceId must be 32 lowercase hex chars")
+    if int(trace_id, 16) == 0:
+        raise SemconvViolation("span traceId must be nonzero")
     span_id = span.get("spanId")
     if not isinstance(span_id, str) or not _SPAN_ID.fullmatch(span_id):
         raise SemconvViolation("span spanId must be 16 lowercase hex chars")
+    if int(span_id, 16) == 0:
+        raise SemconvViolation("span spanId must be nonzero")
     kind = span.get("kind", 0)
     if isinstance(kind, str):
         if kind not in _SPAN_KIND_NAMES.values():
@@ -260,8 +264,10 @@ def validate_span(span: Mapping[str, Any]) -> dict[str, Any]:
         if not isinstance(status, Mapping):
             raise SemconvViolation("span status must be an object")
         code = status.get("code")
-        if code is not None and (isinstance(code, bool) or not isinstance(code, int)):
-            raise SemconvViolation("span status code must be an integer")
+        if code is not None and (
+            isinstance(code, bool) or not isinstance(code, int) or code not in (0, 1, 2)
+        ):
+            raise SemconvViolation("span status code must be an integer 0..2")
         normalized["status"] = {"code": code} if code is not None else {}
     return normalized
 
@@ -484,6 +490,15 @@ def self_test() -> int:
     bad_span = dict(span, traceId="XYZ")
     must_fail(lambda: build_otlp_trace_request([bad_span], resource=_good_resource()),
               "malformed-trace-id")
+    zero_trace = dict(span, traceId="0" * 32)
+    must_fail(lambda: build_otlp_trace_request([zero_trace], resource=_good_resource()),
+              "all-zero-trace-id")
+    zero_span = dict(span, spanId="0" * 16)
+    must_fail(lambda: build_otlp_trace_request([zero_span], resource=_good_resource()),
+              "all-zero-span-id")
+    invalid_status = dict(span, status={"code": 3})
+    must_fail(lambda: build_otlp_trace_request([invalid_status], resource=_good_resource()),
+              "unknown-status-code")
     late_span = dict(span, endTimeUnixNano="1699999999999999999")
     must_fail(lambda: build_otlp_trace_request([late_span], resource=_good_resource()),
               "time-regression")
