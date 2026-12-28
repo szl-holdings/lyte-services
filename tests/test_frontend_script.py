@@ -101,7 +101,7 @@ const source = fs.readFileSync(SCRIPT_PATH, 'utf8');
 const instrumented = source.replace(/\s+boot\(\);\s*\}\)\(\);\s*$/, `
 globalThis.testFunctions = {
   indicatorNumber, readingNumber, stepSignal, validateScope, scopeHeaders,
-  loadPage, isLiveSource, closeDrawer, validTruth, coverageSummary, scopedSessionStatus,
+  loadPage, isLiveSource, closeDrawer, validTruth, coverageSummary, scopedSessionStatus, scopeName,
   setReturnFocus(value){drawerReturnFocus=value;}
 };
 })();`);
@@ -196,6 +196,10 @@ assert.match(scoped,/Some scoped records loaded, but decisions could not be veri
 assert.doesNotMatch(scoped,/All scoped APIs accepted/);
 assert.match(api.scopedSessionStatus('REAL_ONLY', new Set()),/All scoped APIs accepted/);
 assert.match(api.scopedSessionStatus('UNAVAILABLE', new Set()),/no public sample was substituted/);
+assert.equal(api.scopeName('UNAVAILABLE', new Set(), true),'Scoped access not fully verified');
+assert.equal(api.scopeName('REAL_ONLY', new Set(['receipts']), true),'Scoped access not fully verified');
+assert.equal(api.scopeName('REAL_ONLY', new Set(), true),'Scoped workspace');
+assert.equal(api.scopeName('SAMPLE', new Set(), false),'Public SAMPLE workspace');
 """)
 
 
