@@ -101,7 +101,8 @@ const source = fs.readFileSync(SCRIPT_PATH, 'utf8');
 const instrumented = source.replace(/\s+boot\(\);\s*\}\)\(\);\s*$/, `
 globalThis.testFunctions = {
   indicatorNumber, readingNumber, stepSignal, validateScope, scopeHeaders,
-  loadPage, isLiveSource, closeDrawer, validTruth, coverageSummary, scopedSessionStatus, scopeName, renderModeStatus, workspace,
+  loadPage, isLiveSource, closeDrawer, validTruth, coverageSummary, scopedSessionStatus,
+  scopeName, renderModeStatus, workspace,
   setReturnFocus(value){drawerReturnFocus=value;}
 };
 })();`);
@@ -197,10 +198,12 @@ assert.doesNotMatch(scoped,/All scoped APIs accepted/);
 assert.match(api.scopedSessionStatus('REAL_ONLY', new Set()),/All scoped APIs accepted/);
 assert.match(api.scopedSessionStatus('UNAVAILABLE', new Set()),/no public sample was substituted/);
 assert.equal(api.scopeName('UNAVAILABLE', new Set(), true),'Scoped access not fully verified');
-assert.equal(api.scopeName('REAL_ONLY', new Set(['receipts']), true),'Scoped access not fully verified');
+assert.equal(api.scopeName('REAL_ONLY', new Set(['receipts']), true),
+  'Scoped access not fully verified');
 assert.equal(api.scopeName('REAL_ONLY', new Set(), true),'Scoped workspace');
 assert.equal(api.scopeName('SAMPLE', new Set(), false),'Public SAMPLE workspace');
-const empty={schema:'szl.lyte.operational-page/v1',data_mode:'REAL',offset:0,next_offset:null,items:[]};
+const empty={schema:'szl.lyte.operational-page/v1',data_mode:'REAL',offset:0,
+  next_offset:null,items:[]};
 context.mockFetch=async (url) => url.includes('/decisions')
   ? {ok:false,status:503}
   : {ok:true,headers:{get:()=> 'application/json'},json:async()=>empty};
@@ -217,7 +220,8 @@ dom['#scope-name']={textContent:''};
 api.renderModeStatus();
 assert.match(dom['#workspace-coverage'].textContent,/APIs not verified: decisions/);
 assert.doesNotMatch(dom['#workspace-coverage'].textContent,/All returned pages loaded/);
-assert.match(api.scopedSessionStatus(api.workspace.mode,api.workspace.failures),/Some scoped APIs responded/);
+assert.match(api.scopedSessionStatus(api.workspace.mode,api.workspace.failures),
+  /Some scoped APIs responded/);
 """)
 
 
@@ -289,3 +293,4 @@ def test_browser_shutdown_uses_observed_pid_after_launcher_has_exited(monkeypatc
         browser_pid=222,
     )
     assert commands == [["taskkill.exe", "/PID", "222", "/T", "/F"]]
+
