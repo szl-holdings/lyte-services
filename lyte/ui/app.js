@@ -1507,6 +1507,31 @@
     container.replaceChildren(...articles);
   }
 
+  function coverageSummary(mode, failures, truncated, graphShown, graphLoaded) {
+    if (mode === "UNAVAILABLE") {
+      return "Operating records unavailable; no prior workspace data is retained.";
+    }
+    const failed = [...failures].sort();
+    const limited = [...truncated].sort();
+    const apiStatus = failed.length
+      ? `APIs not verified: ${failed.join(", ")}. `
+      : "All requested APIs returned successfully. ";
+    const pageStatus = limited.length
+      ? `Partial results: ${limited.join(", ")} reached the ${PAGE_LIMIT * MAX_PAGES}-record loading limit. `
+      : failed.length ? "Returned pages for accessible APIs loaded. " : "All returned pages loaded. ";
+    return `${apiStatus}${pageStatus}Graph shows ${graphShown} of ${graphLoaded} loaded service, journey, agent, and outcome records (up to four per layer).`;
+  }
+
+  function scopedSessionStatus(mode, failures) {
+    if (mode !== "REAL_ONLY") {
+      return "Scoped APIs did not establish access. Records remain UNAVAILABLE; no public sample was substituted.";
+    }
+    const failed = [...failures].sort();
+    return failed.length
+      ? `Some scoped records loaded, but ${failed.join(", ")} could not be verified. The token remains in page memory until cleared or the page closes.`
+      : "All scoped APIs accepted this workspace. The token remains in page memory until cleared or the page closes.";
+  }
+
   function renderModeStatus() {
     root.dataset.dataMode = workspace.mode;
     const sample = workspace.mode === "SAMPLE";
@@ -1518,12 +1543,9 @@
     text("#sidebar-data-mode", workspace.mode);
     text("#workspace-data-mode", workspace.mode);
     text("#scope-name", requestScope ? "Authenticated scoped workspace" : sample ? "Public SAMPLE workspace" : "Current workspace");
-    const truncated = [...workspace.truncated];
     const graphShown = graphNodes.length;
     const graphLoaded = workspace.services.length + workspace.journeys.length + workspace.agents.length + workspace.outcomes.length;
-    text("#workspace-coverage", workspace.mode === "UNAVAILABLE"
-      ? "Operating records unavailable; no prior workspace data is retained."
-      : `${truncated.length ? `Partial results: ${truncated.join(", ")} reached the ${PAGE_LIMIT * MAX_PAGES}-record loading limit. ` : "All returned pages loaded. "}Graph shows ${graphShown} of ${graphLoaded} loaded service, journey, agent, and outcome records (up to four per layer).`);
+    text("#workspace-coverage", coverageSummary(workspace.mode, workspace.failures, workspace.truncated, graphShown, graphLoaded));
     text(
       "#sidebar-truth-copy",
       sample
@@ -1640,9 +1662,7 @@
     if (workspace.build || workspace.sources) applySourceStatus(workspace.build, workspace.sources);
     else applySourceUnavailable();
     root.dataset.workspaceState = "settled";
-    if (requestScope) text("#scope-session-status", workspace.mode === "REAL_ONLY"
-      ? "Scoped APIs accepted this workspace. The token remains in page memory until cleared or the page closes."
-      : "Scoped APIs did not establish access. Records remain UNAVAILABLE; no public sample was substituted.");
+    if (requestScope) text("#scope-session-status", scopedSessionStatus(workspace.mode, workspace.failures));
     announce(
       workspace.mode === "UNAVAILABLE"
         ? "Canonical workspace data is unavailable. No offline sample was substituted."
