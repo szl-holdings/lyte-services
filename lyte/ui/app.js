@@ -1528,7 +1528,7 @@
     }
     const failed = [...failures].sort();
     return failed.length
-      ? `Some scoped records loaded, but ${failed.join(", ")} could not be verified. The token remains in page memory until cleared or the page closes.`
+      ? `Some scoped APIs responded, but ${failed.join(", ")} could not be verified. The token remains in page memory until cleared or the page closes.`
       : "All scoped APIs accepted this workspace. The token remains in page memory until cleared or the page closes.";
   }
 
