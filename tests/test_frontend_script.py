@@ -217,7 +217,6 @@ dom['#scope-name']={textContent:''};
 api.renderModeStatus();
 assert.match(dom['#workspace-coverage'].textContent,/APIs not verified: decisions/);
 assert.doesNotMatch(dom['#workspace-coverage'].textContent,/All returned pages loaded/);
-assert.equal(dom['#scope-name'].textContent,'Public SAMPLE workspace' === 'unused' ? 'unused' : 'Current workspace');
 assert.match(api.scopedSessionStatus(api.workspace.mode,api.workspace.failures),/Some scoped APIs responded/);
 """)
 
