@@ -114,7 +114,7 @@ binds the exact candidate source bytes; it does not claim merge, deployment
 or independent approval. The prior #49 record remains in Git history, and the
 immutable 2026-10-11 qualification table above is unchanged.
 
-For this candidate, 25 local Edge checks against an ephemeral real API with
+For the earlier presentation candidate, 25 local Edge checks against an ephemeral real API with
 SAMPLE data passed at 1440, 768 and 390 pixels, including exact reference
 navigation and detection of a newly corrupted cached record. This is a separate
 population from the 92 historical presentation checks; neither result is a
