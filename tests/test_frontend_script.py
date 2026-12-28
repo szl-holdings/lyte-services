@@ -101,7 +101,7 @@ const source = fs.readFileSync(SCRIPT_PATH, 'utf8');
 const instrumented = source.replace(/\s+boot\(\);\s*\}\)\(\);\s*$/, `
 globalThis.testFunctions = {
   indicatorNumber, readingNumber, stepSignal, validateScope, scopeHeaders,
-  loadPage, isLiveSource, closeDrawer, validTruth,
+  loadPage, isLiveSource, closeDrawer, validTruth, coverageSummary, scopedSessionStatus,
   setReturnFocus(value){drawerReturnFocus=value;}
 };
 })();`);
@@ -178,6 +178,25 @@ await assert.rejects(api.loadPage('services',headers),/invalid next offset/);
         assert storage not in source
     assert "if (generation !== workspaceLoadGeneration) return;" in source
     assert "A scoped request returned sample data" in source
+
+
+def test_partial_api_failure_is_visible_without_claiming_full_scoped_success() -> None:
+    _run_browser_functions(r"""
+const partial=api.coverageSummary('REAL_ONLY', new Set(['sources','decisions']), new Set(), 2, 4);
+assert.match(partial,/APIs not verified: decisions, sources/);
+assert.match(partial,/Returned pages for accessible APIs loaded/);
+assert.doesNotMatch(partial,/All returned pages loaded/);
+const limited=api.coverageSummary('REAL_ONLY', new Set(), new Set(['services']), 2, 4);
+assert.match(limited,/Partial results: services reached the 500-record loading limit/);
+const complete=api.coverageSummary('REAL_ONLY', new Set(), new Set(), 2, 4);
+assert.match(complete,/All requested APIs returned successfully/);
+assert.match(complete,/All returned pages loaded/);
+const scoped=api.scopedSessionStatus('REAL_ONLY', new Set(['decisions']));
+assert.match(scoped,/Some scoped records loaded, but decisions could not be verified/);
+assert.doesNotMatch(scoped,/All scoped APIs accepted/);
+assert.match(api.scopedSessionStatus('REAL_ONLY', new Set()),/All scoped APIs accepted/);
+assert.match(api.scopedSessionStatus('UNAVAILABLE', new Set()),/no public sample was substituted/);
+""")
 
 
 def test_source_observation_requires_fresh_receipt_and_svg_focus_returns() -> None:
