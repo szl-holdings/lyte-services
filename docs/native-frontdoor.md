@@ -137,7 +137,7 @@ altered.
 | --- | --- |
 | `lyte/ui/index.html` | `228d04c0c0ce571f15e0ea16d199e6615b0681defccb449c1f4b44cbfb651486` |
 | `lyte/ui/styles.css` | `c151fb90baae5d95b20b5b34fe0f450b5ff2cfe204bec327f367192f9395fc98` |
-| `lyte/ui/app.js` | `75e5df2e80ff164a178bd2060c9d95c814aad041fcd48cb95e8f9928a6df1bf3` |
+| `lyte/ui/app.js` | `9c515f0c215afe38a8d3682cbea4ca9b1acef9e90d17f26b1031683ee0233518` |
 
 ## Publication
 
