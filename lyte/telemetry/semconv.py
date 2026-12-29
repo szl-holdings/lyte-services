@@ -428,8 +428,11 @@ def make_otlp_span_exporter(
                 "endTimeUnixNano": str(getattr(span, "end_time", 0)),
                 "attributes": dict(getattr(span, "attributes", {}) or {}),
             }
-            status_code = getattr(getattr(span, "status", None), "status_code", None)
-            if status_code is not None:
+            status = getattr(span, "status", None)
+            if status is not None:
+                status_code = getattr(status, "status_code", None)
+                if status_code is None:
+                    raise SemconvViolation("SDK span status must have a status_code")
                 # Python SDK StatusCode is an Enum, not an int. Keep the code,
                 # but never export a potentially sensitive error description.
                 projected["status"] = {"code": getattr(status_code, "value", status_code)}
