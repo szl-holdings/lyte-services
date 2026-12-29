@@ -216,6 +216,56 @@ def test_exporter_factory_is_honest_about_the_sdk():
             raise AssertionError("expected an honest RuntimeError without the SDK")
 
 
+def test_sdk_exporter_preserves_status_code_without_error_description():
+    """The optional SDK adapter must not turn ERROR into an unlabelled span."""
+    if not _otel_sdk_available():
+        return
+
+    from types import SimpleNamespace
+
+    from opentelemetry.sdk.trace.export import SpanExportResult
+    from opentelemetry.trace.status import Status, StatusCode
+
+    exporter = semconv.make_otlp_span_exporter(GOOD_RESOURCE)
+    context = SimpleNamespace(
+        trace_id=int(GOOD_SPAN["traceId"], 16),
+        span_id=int(GOOD_SPAN["spanId"], 16),
+    )
+    for code in (StatusCode.UNSET, StatusCode.OK, StatusCode.ERROR):
+        span = SimpleNamespace(
+            context=context,
+            name=GOOD_SPAN["name"],
+            kind=GOOD_SPAN["kind"],
+            start_time=int(GOOD_SPAN["startTimeUnixNano"]),
+            end_time=int(GOOD_SPAN["endTimeUnixNano"]),
+            attributes=GOOD_SPAN["attributes"],
+            status=Status(code, "private error detail" if code is StatusCode.ERROR else None),
+        )
+        assert exporter.export([span]) == SpanExportResult.SUCCESS
+        payload = exporter.exported_payloads[-1]
+        projected = json.loads(payload)["resourceSpans"][0]["scopeSpans"][0]["spans"][0]
+        assert projected["status"] == {"code": code.value}
+        assert "private error detail" not in payload
+
+    for status in (None, "absent"):
+        values = {key: value for key, value in vars(span).items() if key != "status"}
+        if status is None:
+            values["status"] = None
+        no_status = SimpleNamespace(**values)
+        assert exporter.export([no_status]) == SpanExportResult.SUCCESS
+        projected = json.loads(exporter.exported_payloads[-1])
+        assert "status" not in projected["resourceSpans"][0]["scopeSpans"][0]["spans"][0]
+
+    count = len(exporter.exported_payloads)
+    malformed = SimpleNamespace(**{**vars(span), "status": SimpleNamespace()})
+    assert exporter.export([malformed]) == SpanExportResult.FAILURE
+    assert len(exporter.exported_payloads) == count
+
+    invalid = SimpleNamespace(**{**vars(span), "status": SimpleNamespace(status_code=3)})
+    assert exporter.export([invalid]) == SpanExportResult.FAILURE
+    assert len(exporter.exported_payloads) == count
+
+
 def test_cli_runs_self_test_standalone():
     """python lyte/telemetry/semconv.py --self-test must pass with stdlib only."""
     result = subprocess.run(  # noqa: S603
