@@ -247,8 +247,21 @@ def test_sdk_exporter_preserves_status_code_without_error_description():
         assert projected["status"] == {"code": code.value}
         assert "private error detail" not in payload
 
-    invalid = SimpleNamespace(**{**vars(span), "status": SimpleNamespace(status_code=3)})
+    for status in (None, "absent"):
+        values = {key: value for key, value in vars(span).items() if key != "status"}
+        if status is None:
+            values["status"] = None
+        no_status = SimpleNamespace(**values)
+        assert exporter.export([no_status]) == SpanExportResult.SUCCESS
+        projected = json.loads(exporter.exported_payloads[-1])
+        assert "status" not in projected["resourceSpans"][0]["scopeSpans"][0]["spans"][0]
+
     count = len(exporter.exported_payloads)
+    malformed = SimpleNamespace(**{**vars(span), "status": SimpleNamespace()})
+    assert exporter.export([malformed]) == SpanExportResult.FAILURE
+    assert len(exporter.exported_payloads) == count
+
+    invalid = SimpleNamespace(**{**vars(span), "status": SimpleNamespace(status_code=3)})
     assert exporter.export([invalid]) == SpanExportResult.FAILURE
     assert len(exporter.exported_payloads) == count
 
