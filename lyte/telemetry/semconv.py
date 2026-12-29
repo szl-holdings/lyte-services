@@ -419,7 +419,7 @@ def make_otlp_span_exporter(
         @staticmethod
         def _project(span: Any) -> dict[str, Any]:
             context = getattr(getattr(span, "context", None), "trace_id", None)
-            return {
+            projected = {
                 "traceId": f"{context:032x}" if context is not None else "",
                 "spanId": f"{getattr(getattr(span, 'context', None), 'span_id', 0):016x}",
                 "name": getattr(span, "name", ""),
@@ -428,6 +428,12 @@ def make_otlp_span_exporter(
                 "endTimeUnixNano": str(getattr(span, "end_time", 0)),
                 "attributes": dict(getattr(span, "attributes", {}) or {}),
             }
+            status_code = getattr(getattr(span, "status", None), "status_code", None)
+            if status_code is not None:
+                # Python SDK StatusCode is an Enum, not an int. Keep the code,
+                # but never export a potentially sensitive error description.
+                projected["status"] = {"code": getattr(status_code, "value", status_code)}
+            return projected
 
     safe_resource = validate_resource(resource)
     return SemconvSpanExporter(safe_resource, endpoint)
