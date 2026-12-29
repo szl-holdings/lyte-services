@@ -101,7 +101,8 @@ const source = fs.readFileSync(SCRIPT_PATH, 'utf8');
 const instrumented = source.replace(/\s+boot\(\);\s*\}\)\(\);\s*$/, `
 globalThis.testFunctions = {
   indicatorNumber, readingNumber, stepSignal, validateScope, scopeHeaders,
-  loadPage, isLiveSource, closeDrawer, validTruth,
+  loadPage, isLiveSource, closeDrawer, validTruth, coverageSummary, scopedSessionStatus,
+  scopeName, renderModeStatus, workspace,
   setReturnFocus(value){drawerReturnFocus=value;}
 };
 })();`);
@@ -180,6 +181,50 @@ await assert.rejects(api.loadPage('services',headers),/invalid next offset/);
     assert "A scoped request returned sample data" in source
 
 
+def test_partial_api_failure_is_visible_without_claiming_full_scoped_success() -> None:
+    _run_browser_functions(r"""
+const partial=api.coverageSummary('REAL_ONLY', new Set(['sources','decisions']), new Set(), 2, 4);
+assert.match(partial,/APIs not verified: decisions, sources/);
+assert.match(partial,/Returned pages for accessible APIs loaded/);
+assert.doesNotMatch(partial,/All returned pages loaded/);
+const limited=api.coverageSummary('REAL_ONLY', new Set(), new Set(['services']), 2, 4);
+assert.match(limited,/Partial results: services reached the 500-record loading limit/);
+const complete=api.coverageSummary('REAL_ONLY', new Set(), new Set(), 2, 4);
+assert.match(complete,/All requested APIs returned successfully/);
+assert.match(complete,/All returned pages loaded/);
+const scoped=api.scopedSessionStatus('REAL_ONLY', new Set(['decisions']));
+assert.match(scoped,/Some scoped APIs responded, but decisions could not be verified/);
+assert.doesNotMatch(scoped,/All scoped APIs accepted/);
+assert.match(api.scopedSessionStatus('REAL_ONLY', new Set()),/All scoped APIs accepted/);
+assert.match(api.scopedSessionStatus('UNAVAILABLE', new Set()),/no public sample was substituted/);
+assert.equal(api.scopeName('UNAVAILABLE', new Set(), true),'Scoped access not fully verified');
+assert.equal(api.scopeName('REAL_ONLY', new Set(['receipts']), true),
+  'Scoped access not fully verified');
+assert.equal(api.scopeName('REAL_ONLY', new Set(), true),'Scoped workspace');
+assert.equal(api.scopeName('SAMPLE', new Set(), false),'Public SAMPLE workspace');
+const empty={schema:'szl.lyte.operational-page/v1',data_mode:'REAL',offset:0,
+  next_offset:null,items:[]};
+context.mockFetch=async (url) => url.includes('/decisions')
+  ? {ok:false,status:503}
+  : {ok:true,headers:{get:()=> 'application/json'},json:async()=>empty};
+const [services,decisions]=await Promise.allSettled([
+  api.loadPage('services',{}),api.loadPage('decisions',{})
+]);
+assert.equal(services.status,'fulfilled');
+assert.equal(services.value.items.length,0);
+assert.equal(decisions.status,'rejected');
+api.workspace.mode=services.value.mode;
+api.workspace.failures.add('decisions');
+dom['#workspace-coverage']={textContent:''};
+dom['#scope-name']={textContent:''};
+api.renderModeStatus();
+assert.match(dom['#workspace-coverage'].textContent,/APIs not verified: decisions/);
+assert.doesNotMatch(dom['#workspace-coverage'].textContent,/All returned pages loaded/);
+assert.match(api.scopedSessionStatus(api.workspace.mode,api.workspace.failures),
+  /Some scoped APIs responded/);
+""")
+
+
 def test_source_observation_requires_fresh_receipt_and_svg_focus_returns() -> None:
     _run_browser_functions(r"""
 assert.equal(api.isLiveSource({truth_label:'MEASURED',state:'CONFIGURED'}),false);
@@ -248,3 +293,4 @@ def test_browser_shutdown_uses_observed_pid_after_launcher_has_exited(monkeypatc
         browser_pid=222,
     )
     assert commands == [["taskkill.exe", "/PID", "222", "/T", "/F"]]
+
