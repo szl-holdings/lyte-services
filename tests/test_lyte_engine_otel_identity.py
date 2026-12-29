@@ -37,6 +37,24 @@ class SpanIdentityTests(unittest.TestCase):
             self.assertEqual(result["trace_continuity"], 0.5)
             self.assertEqual(result["service_graph"]["edges"], [])
 
+    def test_same_trace_parent_still_forms_observed_edge_in_either_order(self) -> None:
+        spans = [
+            _span("trace-a", "parent", "gateway"),
+            _span("trace-a", "child", "worker", parent_span_id="parent"),
+        ]
+        for ordered in (spans, list(reversed(spans))):
+            result = normalize_otel_spans(ordered)
+            self.assertEqual(result["orphan_span_count"], 0)
+            self.assertEqual(result["service_graph"]["edges"], [
+                {
+                    "from": "gateway",
+                    "to": "worker",
+                    "span_count": 1,
+                    "relation": "OBSERVED_TRACE_EDGE",
+                    "causality_claimed": False,
+                }
+            ])
+
     def test_same_trace_and_span_id_still_rejected(self) -> None:
         spans = [_span("trace-a", "span-1", "gateway"), _span("trace-a", "span-1", "worker")]
         with self.assertRaisesRegex(ValueError, "unique in a batch"):
