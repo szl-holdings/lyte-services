@@ -22,7 +22,8 @@ def normalize_otel_spans(spans: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
         raise ValueError("span batch exceeds 5,000 records")
 
     normalized: list[dict[str, Any]] = []
-    by_span_id: dict[str, dict[str, Any]] = {}
+    # SpanId is only unique within a trace; key both parts of SpanContext.
+    by_span_id: dict[tuple[str, str], dict[str, Any]] = {}
     services: defaultdict[str, list[dict[str, Any]]] = defaultdict(list)
     trace_ids: set[str] = set()
 
@@ -35,8 +36,12 @@ def normalize_otel_spans(spans: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
         name = " ".join(str(raw.get("name", "")).split())
         if not trace_id or not span_id or not service or not name:
             raise ValueError("trace_id, span_id, service, and name are required")
-        if span_id in by_span_id:
-            raise ValueError("span_id values must be unique in a batch")
+        parent_span_id = str(raw.get("parent_span_id") or "").strip()
+        if len(trace_id) > 64 or len(span_id) > 32 or len(parent_span_id) > 32:
+            raise ValueError("trace_id and span_id values exceed their bounded lengths")
+        span_key = (trace_id, span_id)
+        if span_key in by_span_id:
+            raise ValueError("(trace_id, span_id) values must be unique in a batch")
         duration = finite_float(raw.get("duration_ms", 0.0), name="duration_ms", minimum=0.0)
         status = str(raw.get("status", "UNSET")).strip().upper()
         if status not in {"OK", "ERROR", "UNSET"}:
@@ -59,9 +64,9 @@ def normalize_otel_spans(spans: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
             }
         }
         item = {
-            "trace_id": trace_id[:64],
-            "span_id": span_id[:32],
-            "parent_span_id": str(raw.get("parent_span_id") or "")[:32] or None,
+            "trace_id": trace_id,
+            "span_id": span_id,
+            "parent_span_id": parent_span_id or None,
             "service": service[:100],
             "name": name[:160],
             "duration_ms": round(duration, 6),
@@ -70,7 +75,7 @@ def normalize_otel_spans(spans: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
             "attributes": safe_attributes,
         }
         normalized.append(item)
-        by_span_id[item["span_id"]] = item
+        by_span_id[span_key] = item
         services[item["service"]].append(item)
         trace_ids.add(item["trace_id"])
 
@@ -80,7 +85,7 @@ def normalize_otel_spans(spans: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
         parent_id = item["parent_span_id"]
         if not parent_id:
             continue
-        parent = by_span_id.get(parent_id)
+        parent = by_span_id.get((item["trace_id"], parent_id))
         if parent is None:
             orphan_spans += 1
             continue
